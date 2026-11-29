@@ -1,0 +1,6 @@
+# Arduino App 설정 파일 (App Lab / arduino-app-cli 가 읽음)
+name: traffic_light
+description: "8자 교차로 신호등: ROS 2 signal_node(Linux) + LED 제어 스케치(MCU)"
+icon: 🚦
+ports: []
+bricks: []

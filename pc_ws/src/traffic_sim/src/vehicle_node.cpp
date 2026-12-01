@@ -143,12 +143,17 @@ private:
     return sig_[name - 'A'] == 'G';
   }
 
-  // ⑧ 목표점이 다음에 정지선에 닿는 교차점이 있으면 그 교차점을 돌려준다
+  // ⑧ 목표점이 이번에 정지선에 닿을 수 있는 교차점이 있으면 그 교차점을 돌려준다
+  //   speed_scale > 1 이면 목표점이 한 번에 2칸 이상 갈 수 있으므로, 갈 수 있는 칸을 모두 확인한다.
+  //   (다음 1칸만 보면 정지 칸을 건너뛰어 신호를 보지 않고 지나갈 수 있다.)
   const traffic_sim::Crossing * approaching() const
   {
-    const int next = (target_ + 1) % n_;
-    for (size_t i = 0; i < stops_.size(); ++i) {
-      if (stops_[i] == next) {return &crossings_[i];}
+    const int reach = std::max(1, static_cast<int>(std::ceil(speed_scale_)));
+    for (int s = 1; s <= reach; ++s) {
+      const int next = (target_ + s) % n_;
+      for (size_t i = 0; i < stops_.size(); ++i) {
+        if (stops_[i] == next) {return &crossings_[i];}
+      }
     }
     return nullptr;
   }

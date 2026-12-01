@@ -20,6 +20,7 @@
 
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/int32.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "turtlesim/msg/pose.hpp"
 #include "traffic_sim/figure8_path.hpp"
@@ -51,6 +52,10 @@ class Fig8Sim : public rclcpp::Node
   {
     std::string name;
     double x, y, th, v = 0.0, w = 0.0;
+    std::string status = "GO";   // vehicle_node 가 알려 주는 상태 (GO/SIGNAL/GAP)
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr status_sub;
+    int target = -1;   // 차량의 현재 목표점 인덱스
+    rclcpp::Subscription<std_msgs::msg::Int32>::SharedPtr target_sub;
     rclcpp::Time last_cmd;
     rclcpp::Publisher<turtlesim::msg::Pose>::SharedPtr pose_pub;
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_sub;
@@ -89,6 +94,12 @@ public:
           cars_[i].w = m->angular.z;
           cars_[i].last_cmd = now();
         });
+      c.status_sub = create_subscription<std_msgs::msg::String>(
+        "/" + c.name + "/status", 10,
+        [this, i](std_msgs::msg::String::SharedPtr m) {cars_[i].status = m->data;});
+      c.target_sub = create_subscription<std_msgs::msg::Int32>(
+        "/" + c.name + "/target", 10,
+        [this, i](std_msgs::msg::Int32::SharedPtr m) {cars_[i].target = m->data;});
       RCLCPP_INFO(get_logger(), "%s 생성 (index %d)", c.name.c_str(), idx);
     }
 
@@ -186,6 +197,19 @@ private:
         cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
     }
 
+    // 경로 추종 오버레이 (p 키): 경로 400점 + 차량별 목표점
+    if (show_path_) {
+      for (int i = 0; i < n; ++i) {cv::circle(img, pts[i], 2, cv::Scalar(255, 255, 0), cv::FILLED);}
+      for (size_t i = 0; i < cars_.size(); ++i) {
+        const auto & car = cars_[i];
+        if (car.target < 0 || car.target >= n) {continue;}
+        const cv::Point tp = pts[car.target];
+        cv::line(img, px(car.x, car.y), tp, COLORS[i % 4], 2, cv::LINE_AA);
+        cv::circle(img, tp, 7, COLORS[i % 4], cv::FILLED, cv::LINE_AA);
+        cv::circle(img, tp, 7, cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
+      }
+    }
+
     // 차량
     for (size_t i = 0; i < cars_.size(); ++i) {
       const auto & car = cars_[i];
@@ -203,6 +227,14 @@ private:
       const cv::Point lp = px(car.x, car.y);
       cv::putText(img, car.name, {lp.x - 18, lp.y - 18}, cv::FONT_HERSHEY_SIMPLEX, 0.5,
         cv::Scalar(255, 255, 255), 1, cv::LINE_AA);
+      // 정지 이유 표시: 신호 때문에 서면 빨강, 앞차가 가까워서 서면 주황
+      // 정지 판단이 걸려도 차는 목표점까지 감속하며 간다 → 실제로 거의 섰을 때만 표시
+      if (car.status != "GO" && car.v < 0.4) {
+        const bool sig = car.status == "SIGNAL";
+        cv::putText(img, sig ? "STOP:SIGNAL" : "STOP:TOO CLOSE", {lp.x - 30, lp.y + 26},
+          cv::FONT_HERSHEY_SIMPLEX, 0.45, sig ? cv::Scalar(90, 90, 255) : cv::Scalar(0, 165, 255), 2,
+          cv::LINE_AA);
+      }
     }
 
     // 위쪽 정보 표시줄
@@ -214,13 +246,18 @@ private:
     cv::putText(img, info, {14, 52}, cv::FONT_HERSHEY_SIMPLEX, 0.55,
       connected ? cv::Scalar(180, 230, 180) : cv::Scalar(120, 170, 250), 1, cv::LINE_AA);
 
+    cv::putText(img, show_path_ ? "[p] path overlay ON" : "[p] path overlay OFF", {W - 190, 26},
+      cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(200, 200, 200), 1, cv::LINE_AA);
     cv::imshow("fig8_sim", img);
-    if (cv::waitKey(1) == 27) {rclcpp::shutdown();}   // ESC 로 종료
+    const int key = cv::waitKey(1);
+    if (key == 'p' || key == 'P') {show_path_ = !show_path_;}
+    if (key == 27) {rclcpp::shutdown();}   // ESC 로 종료
   }
 
   double scale_;
   int stop_offset_;
   bool show_window_;
+  bool show_path_ = false;
   std::vector<Point> path_;
   std::vector<traffic_sim::Crossing> crossings_;
   std::vector<Car> cars_;

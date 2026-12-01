@@ -19,7 +19,7 @@ ament_target_dependencies(fig8_sim rclcpp geometry_msgs std_msgs turtlesim)
 target_link_libraries(fig8_sim ${OpenCV_LIBS})
 
 add_executable(vehicle_node src/vehicle_node.cpp)
-ament_target_dependencies(vehicle_node rclcpp geometry_msgs turtlesim)
+ament_target_dependencies(vehicle_node rclcpp geometry_msgs std_msgs turtlesim)
 
 install(TARGETS fig8_sim vehicle_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
